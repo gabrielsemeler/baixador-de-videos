@@ -1,0 +1,25 @@
+body { font-family: system-ui, sans-serif; width: 360px; margin: 0; padding: 14px; color: #1a1a1a; }
+h1 { font-size: 16px; margin: 0 0 4px; }
+.sub { font-size: 12px; color: #555; margin: 0 0 10px; }
+#status { font-size: 13px; color: #333; }
+#lista { list-style: none; margin: 10px 0 0; padding: 0; }
+#lista li { border: 1px solid #ddd; border-radius: 8px; padding: 10px; margin-bottom: 8px; }
+.nome { font-size: 13px; font-weight: 600; word-break: break-all; }
+.meta { font-size: 12px; color: #666; margin: 2px 0 8px; word-break: break-all; }
+button { background: #1565d8; color: #fff; border: 0; border-radius: 6px; padding: 7px 14px; font-size: 13px; cursor: pointer; }
+button:disabled { background: #999; cursor: default; }
+#progresso { margin-top: 10px; }
+.barra { height: 8px; background: #e5e5e5; border-radius: 4px; overflow: hidden; }
+#barra-fill { height: 100%; width: 0; background: #1565d8; transition: width .2s; }
+#progresso-texto { font-size: 12px; color: #333; margin-top: 6px; }
+.rodape { font-size: 11px; color: #888; margin: 12px 0 0; }
+.erro { color: #b3261e; }
+
+.auto { display: block; font-size: 12px; color: #333; border-top: 1px solid #e5e5e5; margin-top: 12px; padding-top: 10px; cursor: pointer; }
+.auto-nota { display: block; color: #888; margin-top: 3px; }
+button.secundario { background: #fff; color: #1565d8; border: 1px solid #1565d8; margin-left: 8px; }
+button.secundario:disabled { color: #999; border-color: #ccc; }
+
+.atualizacao { border-top: 1px solid #e5e5e5; margin-top: 12px; padding-top: 10px; }
+.atualizacao button { margin: 0 6px 0 0; }
+#atualizacao-texto { font-size: 12px; color: #333; margin-top: 8px; }

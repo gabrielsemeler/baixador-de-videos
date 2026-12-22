@@ -1,0 +1,26 @@
+{
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Baixador de Vídeos (nosso)"
+  },
+  "description": "Detecta vídeos e áudios na página aberta e baixa os que você tem direito de baixar. Sem servidor externo, sem rastreamento.",
+  "icons": {
+    "128": "icons/icon128.png",
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png"
+  },
+  "manifest_version": 3,
+  "name": "Baixador de Vídeos (nosso)",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "downloads"
+  ],
+  "version": "1.4.0",
+  "background": {
+    "service_worker": "background.js"
+  },
+  "optional_host_permissions": [
+    "<all_urls>"
+  ]
+}

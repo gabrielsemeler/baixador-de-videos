@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <h1>Baixador de Vídeos</h1>
+  <p class="sub">Vídeos e áudios detectados nesta página. Baixe só o que você tem direito de baixar.</p>
+  <div id="status">Procurando mídia… (se ainda não tocou, dê play e abra de novo)</div>
+  <ul id="lista"></ul>
+  <div id="progresso" hidden>
+    <div class="barra"><div id="barra-fill"></div></div>
+    <div id="progresso-texto"></div>
+  </div>
+  <label class="auto">
+    <input type="checkbox" id="auto">
+    Detecção automática: bolinha no ícone com quantas mídias a página tem
+    <span class="auto-nota">Desligado por padrão. Ligar pede permissão para todos os sites, só para contar mídia; nada sai do seu Chrome.</span>
+  </label>
+  <div class="atualizacao">
+    <button id="verificar" class="secundario">Verificar atualização</button>
+    <button id="recarregar" class="secundario">Recarregar extensão</button>
+    <div id="atualizacao-texto"></div>
+  </div>
+  <p class="rodape">Sem servidor externo · sem rastreamento · código aberto na pasta da extensão</p>
+  <script src="popup.js"></script>
+</body>
+</html>

@@ -1,0 +1,248 @@
+// Popup da extensão. Só roda quando você clica no ícone.
+// Permissões usadas: activeTab (a aba aberta), scripting (injetar o
+// content.js nessa aba) e downloads (salvar arquivo direto).
+// A detecção automática é opcional: só com o seu sim ela pede acesso
+// a todos os sites, apenas para contar mídia e mostrar a bolinha.
+"use strict";
+
+const statusEl = document.getElementById("status");
+const listaEl = document.getElementById("lista");
+const progressoEl = document.getElementById("progresso");
+const barraFill = document.getElementById("barra-fill");
+const progressoTexto = document.getElementById("progresso-texto");
+
+document.querySelector(".rodape").textContent =
+  `Versão ${chrome.runtime.getManifest().version} · sem servidor externo · sem rastreamento`;
+let tabId = null;
+let pageTitle = "";
+
+function fmtBytes(n) {
+  if (!n) return "0 B";
+  const u = ["B", "KB", "MB", "GB"];
+  const i = Math.min(u.length - 1, Math.floor(Math.log10(n) / 3));
+  return `${(n / 10 ** (3 * i)).toFixed(i ? 1 : 0)} ${u[i]}`;
+}
+
+function safeName(text, fallback) {
+  const clean = (text || "")
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/[\\/:*?"<>|]+/g, " ")
+    .replace(/\s+/g, " ").trim().slice(0, 80);
+  return clean || fallback;
+}
+
+chrome.runtime.onMessage.addListener((msg) => {
+  if (!msg || msg.type !== "baixador-progresso") return;
+  progressoEl.hidden = false;
+  if (msg.stage === "playlist") {
+    barraFill.style.width = "5%";
+    progressoTexto.textContent = "Abrindo a playlist do vídeo…";
+  } else if (msg.stage === "baixando") {
+    const pct = msg.total ? Math.round((msg.done / msg.total) * 100) : 0;
+    barraFill.style.width = `${pct}%`;
+    progressoTexto.textContent = `Baixando pedaço ${msg.done} de ${msg.total} (${fmtBytes(msg.bytes)})… não feche a aba do vídeo.`;
+  } else if (msg.stage === "extraindo") {
+    barraFill.style.width = "80%";
+    progressoTexto.textContent = "Extraindo só o áudio…";
+  } else if (msg.stage === "pronto") {
+    barraFill.style.width = "100%";
+    progressoTexto.textContent = `Pronto: ${msg.filename} (${fmtBytes(msg.bytes)}). Veja na pasta Downloads.`;
+  }
+});
+
+async function inject() {
+  await chrome.scripting.executeScript({ target: { tabId }, files: ["content.js"] });
+}
+
+async function baixar(item, btn) {
+  btn.disabled = true;
+  btn.textContent = "Baixando…";
+  try {
+    if (item.kind === "file") {
+      const ext = (item.name.match(/\.(mp4|webm|mov|m4v|mp3|wav|m4a|ogg|oga|flac|aac)$/i) || [".mp4"])[0].toLowerCase();
+      await chrome.downloads.download({
+        url: item.url,
+        filename: safeName(pageTitle, "video") + ext,
+        saveAs: true,
+      });
+      btn.textContent = "Download iniciado ✓";
+    } else if (item.kind === "blob") {
+      await inject();
+      await chrome.scripting.executeScript({
+        target: { tabId },
+        func: (url, name) => globalThis.BaixadorVideos.downloadBlob(url, name),
+        args: [item.url, safeName(pageTitle, "midia")],
+      });
+      btn.textContent = "Baixado ✓";
+    } else if (item.kind === "hls") {
+      await inject();
+      const [res] = await chrome.scripting.executeScript({
+        target: { tabId },
+        func: (url, name) => globalThis.BaixadorVideos.downloadHls(url, name),
+        args: [item.url, safeName(pageTitle, "video")],
+      });
+      const r = res && res.result;
+      btn.textContent = "Baixado ✓";
+      if (r && r.separateAudio) {
+        progressoTexto.textContent += " Atenção: este stream tinha áudio separado, o arquivo pode sair sem som — me avise que eu ajusto.";
+      }
+    }
+  } catch (e) {
+    btn.disabled = false;
+    btn.textContent = "Tentar de novo";
+    progressoEl.hidden = false;
+    progressoTexto.innerHTML = "";
+    const span = document.createElement("span");
+    span.className = "erro";
+    span.textContent = `Não deu: ${e && e.message ? e.message : e}`;
+    progressoTexto.appendChild(span);
+  }
+}
+
+async function baixarSoAudio(item, btn) {
+  btn.disabled = true;
+  btn.textContent = "Extraindo áudio…";
+  try {
+    await inject();
+    await chrome.scripting.executeScript({
+      target: { tabId },
+      func: (it, name) => globalThis.BaixadorVideos.downloadAudioOnly(it, name),
+      args: [{ url: item.url, kind: item.kind }, safeName(pageTitle, "audio")],
+    });
+    btn.textContent = "Áudio baixado ✓";
+  } catch (e) {
+    btn.disabled = false;
+    btn.textContent = "Tentar de novo";
+    progressoEl.hidden = false;
+    progressoTexto.innerHTML = "";
+    const span = document.createElement("span");
+    span.className = "erro";
+    span.textContent = `Não deu: ${e && e.message ? e.message : e}`;
+    progressoTexto.appendChild(span);
+  }
+}
+
+function render(items) {
+  listaEl.innerHTML = "";
+  if (!items.length) {
+    statusEl.textContent = "Nenhum vídeo/áudio detectado ainda. Dê play, espere começar e abra a extensão de novo.";
+    return;
+  }
+  const nv = items.filter((i) => i.mediaType === "video").length;
+  const na = items.filter((i) => i.mediaType === "audio").length;
+  statusEl.textContent = `${items.length} mídia(s) detectada(s): ${nv} vídeo(s), ${na} áudio(s)`;
+  for (const item of items) {
+    const li = document.createElement("li");
+    const nome = document.createElement("div");
+    nome.className = "nome";
+    nome.textContent = item.name;
+    const meta = document.createElement("div");
+    meta.className = "meta";
+    const tipo = { hls: "Stream HLS (junta os pedaços)", file: "Arquivo direto", dash: "Stream DASH", blob: "Mídia já carregada pelo player" }[item.kind];
+    const res = item.width ? ` · ${item.width}×${item.height}` : "";
+    const dur = item.duration ? ` · ${Math.floor(item.duration / 60)}min${String(item.duration % 60).padStart(2, "0")}s` : "";
+    meta.textContent = `${tipo}${res}${dur}`;
+    li.append(nome, meta);
+    if (item.kind === "dash") {
+      const aviso = document.createElement("div");
+      aviso.className = "meta";
+      aviso.textContent = "DASH ainda não é suportado nesta versão (geralmente é vídeo protegido).";
+      li.appendChild(aviso);
+    } else {
+      const btn = document.createElement("button");
+      btn.textContent = "Baixar";
+      btn.addEventListener("click", () => baixar(item, btn));
+      li.appendChild(btn);
+      if (item.mediaType === "video") {
+        const btnAudio = document.createElement("button");
+        btnAudio.className = "secundario";
+        btnAudio.textContent = "Baixar só o áudio";
+        btnAudio.addEventListener("click", () => baixarSoAudio(item, btnAudio));
+        li.appendChild(btnAudio);
+      }
+    }
+    listaEl.appendChild(li);
+  }
+}
+
+// Atualização via GitHub: o popup só CONSULTA a versão publicada;
+// quem baixa o código novo é o atualizar.bat na pasta da extensão
+// (git pull), e o botão Recarregar relê a pasta sem abrir
+// chrome://extensions. A extensão nunca executa código baixado.
+const REPO_MANIFEST = "https://raw.githubusercontent.com/gabrielsemeler/baixador-de-videos/main/manifest.json";
+function cmpVersao(a, b) {
+  const pa = a.split(".").map(Number), pb = b.split(".").map(Number);
+  for (let i = 0; i < 3; i++) if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) - (pb[i] || 0);
+  return 0;
+}
+document.getElementById("verificar").addEventListener("click", async (ev) => {
+  const texto = document.getElementById("atualizacao-texto");
+  ev.target.disabled = true;
+  texto.textContent = "Consultando o GitHub…";
+  try {
+    const res = await fetch(REPO_MANIFEST, { cache: "no-store" });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const remoto = (await res.json()).version;
+    const local = chrome.runtime.getManifest().version;
+    texto.textContent = cmpVersao(remoto, local) > 0
+      ? `Tem versão nova: ${remoto} (a sua é ${local}). Rode o atualizar.bat na pasta da extensão e depois clique em Recarregar extensão.`
+      : `Você já está na versão mais nova (${local}).`;
+  } catch (e) {
+    texto.textContent = `Não consegui consultar o GitHub: ${e.message}`;
+  } finally {
+    ev.target.disabled = false;
+  }
+});
+document.getElementById("recarregar").addEventListener("click", () => chrome.runtime.reload());
+
+const autoEl = document.getElementById("auto");
+const DETECTOR_ID = "baixador-detector";
+async function refreshAuto() {
+  const registered = await chrome.scripting.getRegisteredContentScripts({ ids: [DETECTOR_ID] });
+  autoEl.checked = registered.length > 0;
+}
+autoEl.addEventListener("change", async () => {
+  try {
+    if (autoEl.checked) {
+      const granted = await chrome.permissions.request({ origins: ["<all_urls>"] });
+      if (!granted) { autoEl.checked = false; return; }
+      await chrome.scripting.registerContentScripts([{
+        id: DETECTOR_ID,
+        js: ["content.js", "detector.js"],
+        matches: ["<all_urls>"],
+        runAt: "document_idle",
+        persistAcrossSessions: true,
+      }]);
+    } else {
+      await chrome.scripting.unregisterContentScripts({ ids: [DETECTOR_ID] }).catch(() => {});
+      await chrome.permissions.remove({ origins: ["<all_urls>"] }).catch(() => {});
+      if (tabId) chrome.action.setBadgeText({ tabId, text: "" });
+    }
+  } catch (e) {
+    autoEl.checked = !autoEl.checked;
+    statusEl.textContent = `Não consegui mudar a detecção automática: ${e.message}`;
+  }
+});
+refreshAuto();
+
+(async () => {
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (!tab || !tab.id) throw new Error("Nenhuma aba ativa.");
+    tabId = tab.id;
+    await inject();
+    const [res] = await chrome.scripting.executeScript({
+      target: { tabId },
+      func: () => globalThis.BaixadorVideos.scan(),
+    });
+    const data = res.result;
+    pageTitle = data.pageTitle;
+    render(data.items);
+  } catch (e) {
+    statusEl.innerHTML = "";
+    const span = document.createElement("span");
+    span.className = "erro";
+    span.textContent = `Não consegui ler esta página (${e.message}). Páginas internas do Chrome (chrome://) e a loja de extensões são bloqueadas pelo próprio Chrome.`;
+    statusEl.appendChild(span);
+  }
+})();
