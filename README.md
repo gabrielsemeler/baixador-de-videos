@@ -1,4 +1,4 @@
-# Baixador de Vídeos (nosso) — v1.4.6
+# Baixador de Vídeos (nosso) — v1.4.7
 
 Extensão de Chrome feita por nós, código aberto nesta pasta, para baixar
 vídeos que você tem direito de baixar (seus uploads, seu material,
@@ -69,6 +69,10 @@ conteúdo liberado para download).
 
 ## Changelog
 
+- 1.4.7 (22/12/2026): mídia blob do player é lida no mundo principal
+  da página via ponte postMessage (do mundo isolado dava "Failed to
+  fetch", prints do Gabriel 21:16). Player MediaSource (streaming sem
+  arquivo único) é detectado e explicado no erro.
 - 1.4.6 (22/12/2026): retorno null do executeScript é o normal para
   função assíncrona, não página antiga (diagnóstico errado na 1.4.4,
   print do Gabriel 21:14 na 1.4.5 após F5). Popup espera a mensagem

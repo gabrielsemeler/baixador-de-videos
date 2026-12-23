@@ -16,7 +16,7 @@
     "scripting",
     "downloads"
   ],
-  "version": "1.4.6",
+  "version": "1.4.7",
   "background": {
     "service_worker": "background.js"
   },

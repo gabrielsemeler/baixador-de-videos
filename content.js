@@ -234,6 +234,45 @@
     return { blob, ext, bytes, segments: parsed.segments.length, resolution, separateAudio };
   }
 
+
+  // Mídia blob: criada pela página pode não ser buscável do mundo
+  // isolado da extensão ("Failed to fetch", print do Gabriel 21:16).
+  // Ponte: pede os bytes ao mundo principal da página, que criou o
+  // blob, e recebe por postMessage. Se for MediaSource (streaming
+  // sem arquivo único), a página avisa e o erro explica.
+  const pedidosBlob = new Map();
+  if (typeof window !== "undefined" && window.addEventListener) {
+    window.addEventListener("message", (e) => {
+      if (e.source !== window || !e.data || e.data.type !== "baixador-blob-resposta") return;
+      const pedido = pedidosBlob.get(e.data.id);
+      if (!pedido) return;
+      pedidosBlob.delete(e.data.id);
+      if (e.data.error) pedido.reject(new Error(e.data.error));
+      else pedido.resolve({ bytes: e.data.bytes, type: e.data.mime || "" });
+    });
+  }
+
+  async function fetchMediaBytes(url) {
+    try {
+      const resp = await fetch(url);
+      if (!resp.ok) throw new Error("HTTP " + resp.status);
+      return { bytes: await resp.arrayBuffer(), type: resp.headers.get("content-type") || "" };
+    } catch (directError) {
+      if (!url.startsWith("blob:")) throw directError;
+      const id = "b" + Math.random().toString(36).slice(2);
+      const resposta = new Promise((resolve, reject) => {
+        pedidosBlob.set(id, { resolve, reject });
+        setTimeout(() => {
+          if (pedidosBlob.delete(id)) {
+            reject(new Error("A página não respondeu ao pedido da mídia. Recarregue a página (F5) e tente de novo."));
+          }
+        }, 60000);
+      });
+      window.postMessage({ type: "baixador-blob-pedido", id, url }, "*");
+      return resposta;
+    }
+  }
+
   function prepareBlob(blob, filename) {
     const objectUrl = URL.createObjectURL(blob);
     // Mantém a URL viva tempo suficiente para baixar e escolher onde salvar.
@@ -286,9 +325,8 @@
 
   async function fetchMediaBlob(item) {
     if (item.kind === "hls") return (await fetchHlsBlob(item.url)).blob;
-    const res = await fetch(item.url, { credentials: "include" });
-    if (!res.ok) throw new Error(`Não consegui buscar a mídia (HTTP ${res.status}).`);
-    return res.blob();
+    const { bytes, type } = await fetchMediaBytes(item.url);
+    return new Blob([bytes], { type });
   }
 
   // Baixa a mídia e salva só a trilha de áudio como WAV. A extração é
@@ -321,9 +359,9 @@
   };
 
   async function downloadBlob(blobUrl, suggestedName) {
-    const res = await fetch(blobUrl);
-    if (!res.ok) throw new Error("O player não liberou o arquivo (blob expirado). Dê play de novo e tente outra vez.");
-    const blob = await res.blob();
+    report({ stage: "baixando", done: 0, total: 1, bytes: 0 });
+    const { bytes, type } = await fetchMediaBytes(blobUrl);
+    const blob = new Blob([bytes], { type });
     if (!blob.size) throw new Error("Arquivo vazio: provavelmente é stream protegido (MediaSource/DRM), que a extensão não quebra.");
     const ext = EXT_BY_TYPE[(blob.type || "").split(";")[0]] || "mp3";
     const filename = `${suggestedName || "midia"}.${ext}`;

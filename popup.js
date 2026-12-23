@@ -100,6 +100,37 @@ function esperarSalvar() {
 
 async function executarESalvar(func, args) {
   await inject();
+  // Ponte no mundo principal da página: é lá que o blob do player
+  // foi criado e pode ser lido. Instalada uma vez por página.
+  await chrome.scripting.executeScript({
+    target: { tabId },
+    world: "MAIN",
+    func: () => {
+      if (window.__baixadorBridge) return;
+      window.__baixadorBridge = true;
+      window.addEventListener("message", async (e) => {
+        if (e.source !== window || !e.data || e.data.type !== "baixador-blob-pedido") return;
+        const { id, url } = e.data;
+        try {
+          const resp = await fetch(url);
+          if (!resp.ok) throw new Error("HTTP " + resp.status);
+          const bytes = await resp.arrayBuffer();
+          window.postMessage(
+            { type: "baixador-blob-resposta", id, bytes, mime: resp.headers.get("content-type") || "" },
+            "*",
+            [bytes]
+          );
+        } catch (err) {
+          let error = String((err && err.message) || err);
+          const el = document.querySelector("video, audio");
+          if (el && el.srcObject && window.MediaSource && el.srcObject instanceof MediaSource) {
+            error = "Este player usa streaming sem arquivo único (tipo YouTube): não há um arquivo para baixar nesta página.";
+          }
+          window.postMessage({ type: "baixador-blob-resposta", id, error }, "*");
+        }
+      });
+    },
+  }).catch(() => {});
   const espera = esperarSalvar();
   try {
     // Função assíncrona na página: o retorno do executeScript vem
