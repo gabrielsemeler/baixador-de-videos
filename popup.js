@@ -76,10 +76,47 @@ function esperarDownload(id) {
   });
 }
 
-async function salvarDeVerdade(objectUrl, filename) {
-  const id = await chrome.downloads.download({ url: objectUrl, filename, saveAs: true });
-  if (id === undefined) throw new Error("O Chrome recusou o download (cancelado na janela de salvar?).");
-  await esperarDownload(id);
+function esperarSalvar() {
+  let resolver, rejeitar;
+  const promise = new Promise((resolve, reject) => { resolver = resolve; rejeitar = reject; });
+  const timer = setTimeout(() => {
+    chrome.runtime.onMessage.removeListener(listener);
+    rejeitar(new Error("Sem confirmação do download. Recarregue a página (F5) e tente de novo."));
+  }, 10 * 60 * 1000);
+  function listener(msg) {
+    if (!msg || msg.type !== "salvar-resultado") return;
+    clearTimeout(timer);
+    chrome.runtime.onMessage.removeListener(listener);
+    if (msg.ok) resolver(msg);
+    else rejeitar(new Error(msg.error || "O download não foi concluído."));
+  }
+  chrome.runtime.onMessage.addListener(listener);
+  promise.cancelar = () => {
+    clearTimeout(timer);
+    chrome.runtime.onMessage.removeListener(listener);
+  };
+  return promise;
+}
+
+async function executarESalvar(func, args) {
+  for (let tentativa = 0; tentativa < 2; tentativa++) {
+    await inject();
+    const espera = esperarSalvar();
+    let res;
+    try {
+      [res] = await chrome.scripting.executeScript({ target: { tabId }, func, args });
+    } catch (e) {
+      espera.cancelar();
+      throw e;
+    }
+    if (res && res.result) {
+      await espera;
+      return res.result;
+    }
+    espera.cancelar();
+    // Página ainda com a injeção antiga da extensão: reinjeta e tenta de novo.
+  }
+  throw new Error("A página ainda está com a versão antiga da extensão. Recarregue a página (F5) e tente de novo.");
 }
 
 async function baixar(item, btn) {
@@ -97,26 +134,19 @@ async function baixar(item, btn) {
       await esperarDownload(id);
       btn.textContent = "Baixado ✓";
     } else if (item.kind === "blob") {
-      await inject();
-      const [res] = await chrome.scripting.executeScript({
-        target: { tabId },
-        func: (url, name) => globalThis.BaixadorVideos.downloadBlob(url, name),
-        args: [item.url, safeName(pageTitle, "midia")],
-      });
-      await salvarDeVerdade(res.result.objectUrl, res.result.filename);
+      await executarESalvar(
+        (url, name) => globalThis.BaixadorVideos.downloadBlob(url, name),
+        [item.url, safeName(pageTitle, "midia")]
+      );
       btn.textContent = "Baixado ✓";
       progressoEl.hidden = false;
       barraFill.style.width = "100%";
       progressoTexto.textContent = "Pronto: veja o arquivo na pasta Downloads (Ctrl+J mostra o caminho).";
     } else if (item.kind === "hls") {
-      await inject();
-      const [res] = await chrome.scripting.executeScript({
-        target: { tabId },
-        func: (url, name) => globalThis.BaixadorVideos.downloadHls(url, name),
-        args: [item.url, safeName(pageTitle, "video")],
-      });
-      const r = res && res.result;
-      await salvarDeVerdade(r.objectUrl, r.filename);
+      const r = await executarESalvar(
+        (url, name) => globalThis.BaixadorVideos.downloadHls(url, name),
+        [item.url, safeName(pageTitle, "video")]
+      );
       btn.textContent = "Baixado ✓";
       if (r && r.separateAudio) {
         progressoTexto.textContent += " Atenção: este stream tinha áudio separado, o arquivo pode sair sem som — me avise que eu ajusto.";
@@ -138,13 +168,10 @@ async function baixarSoAudio(item, btn) {
   btn.disabled = true;
   btn.textContent = "Extraindo áudio…";
   try {
-    await inject();
-    const [res] = await chrome.scripting.executeScript({
-      target: { tabId },
-      func: (it, name) => globalThis.BaixadorVideos.downloadAudioOnly(it, name),
-      args: [{ url: item.url, kind: item.kind }, safeName(pageTitle, "audio")],
-    });
-    await salvarDeVerdade(res.result.objectUrl, res.result.filename);
+    await executarESalvar(
+      (it, name) => globalThis.BaixadorVideos.downloadAudioOnly(it, name),
+      [{ url: item.url, kind: item.kind }, safeName(pageTitle, "audio")]
+    );
     btn.textContent = "Áudio baixado ✓";
     progressoEl.hidden = false;
     barraFill.style.width = "100%";

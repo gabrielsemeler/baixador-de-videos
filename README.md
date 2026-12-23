@@ -1,4 +1,4 @@
-# Baixador de Vídeos (nosso) — v1.4.3
+# Baixador de Vídeos (nosso) — v1.4.4
 
 Extensão de Chrome feita por nós, código aberto nesta pasta, para baixar
 vídeos que você tem direito de baixar (seus uploads, seu material,
@@ -69,6 +69,10 @@ conteúdo liberado para download).
 
 ## Changelog
 
+- 1.4.4 (22/12/2026): quem baixa é o serviço de fundo, avisado por
+  mensagem; o retorno do executeScript vinha null na página real e o
+  popup quebrava lendo a URL do blob (print do Gabriel, 21:11).
+  Página com injeção antiga: reinjeta e tenta de novo, senão pede F5.
 - 1.4.3 (22/12/2026): download de verdade pela API chrome.downloads,
   com janela de salvar e confirmação de conclusão do Chrome. Antes o
   clique automático era bloqueado sem avisar e o botão dizia "Baixado"

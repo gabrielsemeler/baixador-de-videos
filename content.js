@@ -236,10 +236,12 @@
 
   function prepareBlob(blob, filename) {
     const objectUrl = URL.createObjectURL(blob);
-    // Mantém a URL viva tempo suficiente para o popup baixar e o
-    // usuário escolher onde salvar.
+    // Mantém a URL viva tempo suficiente para baixar e escolher onde salvar.
     setTimeout(() => URL.revokeObjectURL(objectUrl), 10 * 60 * 1000);
-    return { ok: true, objectUrl, filename, bytes: blob.size };
+    try {
+      chrome.runtime.sendMessage({ type: "salvar-download", objectUrl, filename });
+    } catch (e) { /* popup avisa se nada chegar */ }
+    return { ok: true, filename, bytes: blob.size };
   }
 
   async function downloadHls(playlistUrl, suggestedName) {
