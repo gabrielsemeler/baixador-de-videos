@@ -1,4 +1,4 @@
-# Baixador de Vídeos (nosso) — v1.4.5
+# Baixador de Vídeos (nosso) — v1.4.6
 
 Extensão de Chrome feita por nós, código aberto nesta pasta, para baixar
 vídeos que você tem direito de baixar (seus uploads, seu material,
@@ -69,6 +69,10 @@ conteúdo liberado para download).
 
 ## Changelog
 
+- 1.4.6 (22/12/2026): retorno null do executeScript é o normal para
+  função assíncrona, não página antiga (diagnóstico errado na 1.4.4,
+  print do Gabriel 21:14 na 1.4.5 após F5). Popup espera a mensagem
+  de resultado e erro assíncrono da página aparece no popup.
 - 1.4.5 (22/12/2026): o tratador de download no serviço de fundo, que
   a 1.4.4 anunciou mas não incluiu (troca de texto não casou).
 - 1.4.4 (22/12/2026): quem baixa é o serviço de fundo, avisado por

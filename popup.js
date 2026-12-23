@@ -99,24 +99,18 @@ function esperarSalvar() {
 }
 
 async function executarESalvar(func, args) {
-  for (let tentativa = 0; tentativa < 2; tentativa++) {
-    await inject();
-    const espera = esperarSalvar();
-    let res;
-    try {
-      [res] = await chrome.scripting.executeScript({ target: { tabId }, func, args });
-    } catch (e) {
-      espera.cancelar();
-      throw e;
-    }
-    if (res && res.result) {
-      await espera;
-      return res.result;
-    }
+  await inject();
+  const espera = esperarSalvar();
+  try {
+    // Função assíncrona na página: o retorno do executeScript vem
+    // sempre null no Chrome. Quem avisa o fim é a mensagem
+    // "salvar-resultado" (sucesso do fundo ou erro da página).
+    await chrome.scripting.executeScript({ target: { tabId }, func, args });
+  } catch (e) {
     espera.cancelar();
-    // Página ainda com a injeção antiga da extensão: reinjeta e tenta de novo.
+    throw e;
   }
-  throw new Error("A página ainda está com a versão antiga da extensão. Recarregue a página (F5) e tente de novo.");
+  return espera;
 }
 
 async function baixar(item, btn) {
@@ -135,7 +129,16 @@ async function baixar(item, btn) {
       btn.textContent = "Baixado ✓";
     } else if (item.kind === "blob") {
       await executarESalvar(
-        (url, name) => globalThis.BaixadorVideos.downloadBlob(url, name),
+        (url, name) => {
+          globalThis.BaixadorVideos.downloadBlob(url, name).catch((e) => {
+            try {
+              chrome.runtime.sendMessage({
+                type: "salvar-resultado", ok: false,
+                error: "A página não entregou a mídia: " + String((e && e.message) || e),
+              });
+            } catch (err) {}
+          });
+        },
         [item.url, safeName(pageTitle, "midia")]
       );
       btn.textContent = "Baixado ✓";
@@ -144,7 +147,16 @@ async function baixar(item, btn) {
       progressoTexto.textContent = "Pronto: veja o arquivo na pasta Downloads (Ctrl+J mostra o caminho).";
     } else if (item.kind === "hls") {
       const r = await executarESalvar(
-        (url, name) => globalThis.BaixadorVideos.downloadHls(url, name),
+        (url, name) => {
+          globalThis.BaixadorVideos.downloadHls(url, name).catch((e) => {
+            try {
+              chrome.runtime.sendMessage({
+                type: "salvar-resultado", ok: false,
+                error: "Falha ao montar o vídeo: " + String((e && e.message) || e),
+              });
+            } catch (err) {}
+          });
+        },
         [item.url, safeName(pageTitle, "video")]
       );
       btn.textContent = "Baixado ✓";
@@ -169,7 +181,16 @@ async function baixarSoAudio(item, btn) {
   btn.textContent = "Extraindo áudio…";
   try {
     await executarESalvar(
-      (it, name) => globalThis.BaixadorVideos.downloadAudioOnly(it, name),
+      (it, name) => {
+          globalThis.BaixadorVideos.downloadAudioOnly(it, name).catch((e) => {
+            try {
+              chrome.runtime.sendMessage({
+                type: "salvar-resultado", ok: false,
+                error: "Falha ao extrair o áudio: " + String((e && e.message) || e),
+              });
+            } catch (err) {}
+          });
+        },
       [{ url: item.url, kind: item.kind }, safeName(pageTitle, "audio")]
     );
     btn.textContent = "Áudio baixado ✓";
