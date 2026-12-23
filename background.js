@@ -3,6 +3,80 @@
 // o total; o título do ícone detalha vídeos x áudios.
 "use strict";
 
+// Detecção por rede (opcional, desligada por padrão): quando o usuário
+// liga o interruptor no popup, a extensão passa a enxergar os endereços
+// de mídia que a página pede (HLS/DASH/arquivo), mesmo escondidos pelo
+// player — é assim que extensões "pega-tudo" acham o stream da Hotmart.
+// Só guarda endereço de mídia por aba, na memória; nada sai do Chrome,
+// nenhum conteúdo de página/formulário é lido. Desligar remove a
+// permissão e o farejador para na hora.
+const redePorAba = new Map();
+const contagemPagina = new Map();
+
+function classificarRede(url) {
+  let path;
+  try { path = new URL(url).pathname.toLowerCase(); } catch (e) { return null; }
+  if (path.endsWith(".m3u8")) return { kind: "hls", mediaType: "video" };
+  if (path.endsWith(".mpd")) return { kind: "dash", mediaType: "video" };
+  if (/\.(mp4|webm|mov|m4v)$/.test(path)) return { kind: "file", mediaType: "video" };
+  if (/\.(mp3|wav|m4a|ogg|oga|flac|aac)$/.test(path)) return { kind: "file", mediaType: "audio" };
+  return null;
+}
+
+function atualizarBolinha(tabId) {
+  const rede = (redePorAba.get(tabId) || []).length;
+  const pagina = contagemPagina.get(tabId) || 0;
+  const total = Math.max(rede, pagina);
+  chrome.action.setBadgeBackgroundColor({ tabId, color: "#1565d8" });
+  chrome.action.setBadgeText({ tabId, text: total ? String(Math.min(total, 99)) : "" });
+}
+
+function aoPedirRede(details) {
+  if (details.tabId < 0) return;
+  if (details.type === "main_frame") {
+    redePorAba.delete(details.tabId);
+    contagemPagina.delete(details.tabId);
+    atualizarBolinha(details.tabId);
+    return;
+  }
+  const classe = classificarRede(details.url);
+  if (!classe) return;
+  const lista = redePorAba.get(details.tabId) || [];
+  if (lista.some((i) => i.url === details.url)) return;
+  let nome = "midia-da-rede";
+  try { nome = decodeURIComponent(new URL(details.url).pathname.split("/").pop()) || nome; } catch (e) {}
+  lista.push({ url: details.url, kind: classe.kind, mediaType: classe.mediaType, name: nome, viaRede: true });
+  redePorAba.set(details.tabId, lista.slice(-50));
+  atualizarBolinha(details.tabId);
+}
+
+let farejando = false;
+async function sincronizarFarejador() {
+  if (!chrome.webRequest || !chrome.permissions) return;
+  const tem = await chrome.permissions.contains({
+    permissions: ["webRequest"], origins: ["<all_urls>"],
+  }).catch(() => false);
+  if (tem && !farejando) {
+    chrome.webRequest.onBeforeRequest.addListener(aoPedirRede, { urls: ["<all_urls>"] });
+    farejando = true;
+  } else if (!tem && farejando) {
+    chrome.webRequest.onBeforeRequest.removeListener(aoPedirRede);
+    farejando = false;
+    redePorAba.clear();
+  }
+}
+if (chrome.permissions && chrome.permissions.onAdded) {
+  chrome.permissions.onAdded.addListener(sincronizarFarejador);
+  chrome.permissions.onRemoved.addListener(sincronizarFarejador);
+}
+sincronizarFarejador();
+
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (!msg || msg.type !== "listar-rede") return;
+  sendResponse({ items: redePorAba.get(msg.tabId) || [], farejando });
+  return true;
+});
+
 // Download de mídia já montada na página (blob/HLS/áudio): a página
 // manda a URL do blob, o fundo baixa pela API oficial com janela de
 // salvar e avisa o popup quando o Chrome confirmar a conclusão.
@@ -43,8 +117,8 @@ chrome.runtime.onMessage.addListener((msg, sender) => {
   const tabId = sender.tab && sender.tab.id;
   if (!tabId) return;
   const total = msg.total || 0;
-  chrome.action.setBadgeBackgroundColor({ tabId, color: "#1565d8" });
-  chrome.action.setBadgeText({ tabId, text: total ? String(Math.min(total, 99)) : "" });
+  contagemPagina.set(tabId, total);
+  atualizarBolinha(tabId);
   chrome.action.setTitle({
     tabId,
     title: total

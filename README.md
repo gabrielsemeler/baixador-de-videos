@@ -1,4 +1,4 @@
-# Baixador de Vídeos (nosso) — v1.4.7
+# Baixador de Vídeos (nosso) — v1.5.0
 
 Extensão de Chrome feita por nós, código aberto nesta pasta, para baixar
 vídeos que você tem direito de baixar (seus uploads, seu material,
@@ -69,6 +69,12 @@ conteúdo liberado para download).
 
 ## Changelog
 
+- 1.5.0 (22/12/2026): detecção por rede opcional (interruptor no
+  popup, desligado por padrão): fareja endereços de mídia HLS/DASH/
+  arquivo que a página pede, capturando stream escondido pelo player
+  (demo Hotmart do reel). Permissão webRequest + todos os sites só ao
+  ligar; só endereço de mídia por aba, na memória, nada sai do Chrome.
+  YouTube continua fora: streaming MediaSource sem arquivo único.
 - 1.4.7 (22/12/2026): mídia blob do player é lida no mundo principal
   da página via ponte postMessage (do mundo isolado dava "Failed to
   fetch", prints do Gabriel 21:16). Player MediaSource (streaming sem

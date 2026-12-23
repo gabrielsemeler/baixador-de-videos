@@ -256,7 +256,7 @@ function render(items) {
     nome.textContent = item.name;
     const meta = document.createElement("div");
     meta.className = "meta";
-    const tipo = { hls: "Stream HLS (junta os pedaços)", file: "Arquivo direto", dash: "Stream DASH", blob: "Mídia já carregada pelo player" }[item.kind];
+    const tipo = { hls: "Stream HLS (junta os pedaços)", file: "Arquivo direto", dash: "Stream DASH", blob: "Mídia já carregada pelo player" }[item.kind] + (item.viaRede ? " · capturado da rede" : "");
     const res = item.width ? ` · ${item.width}×${item.height}` : "";
     const dur = item.duration ? ` · ${Math.floor(item.duration / 60)}min${String(item.duration % 60).padStart(2, "0")}s` : "";
     meta.textContent = `${tipo}${res}${dur}`;
@@ -339,7 +339,9 @@ autoEl.addEventListener("change", async () => {
       }]);
     } else {
       await chrome.scripting.unregisterContentScripts({ ids: [DETECTOR_ID] }).catch(() => {});
-      await chrome.permissions.remove({ origins: ["<all_urls>"] }).catch(() => {});
+      if (!redeEl.checked) {
+        await chrome.permissions.remove({ origins: ["<all_urls>"] }).catch(() => {});
+      }
       if (tabId) chrome.action.setBadgeText({ tabId, text: "" });
     }
   } catch (e) {
@@ -348,6 +350,33 @@ autoEl.addEventListener("change", async () => {
   }
 });
 refreshAuto();
+
+const redeEl = document.getElementById("rede");
+async function refreshRede() {
+  redeEl.checked = await chrome.permissions.contains({
+    permissions: ["webRequest"], origins: ["<all_urls>"],
+  }).catch(() => false);
+}
+redeEl.addEventListener("change", async () => {
+  try {
+    if (redeEl.checked) {
+      const granted = await chrome.permissions.request({
+        permissions: ["webRequest"], origins: ["<all_urls>"],
+      });
+      if (!granted) { redeEl.checked = false; return; }
+      statusEl.textContent = "Detecção por rede ligada. Dê play no vídeo, espere começar e abra a extensão de novo.";
+    } else {
+      await chrome.permissions.remove({ permissions: ["webRequest"] }).catch(() => {});
+      if (!autoEl.checked) {
+        await chrome.permissions.remove({ origins: ["<all_urls>"] }).catch(() => {});
+      }
+    }
+  } catch (e) {
+    redeEl.checked = !redeEl.checked;
+    statusEl.textContent = `Não consegui mudar a detecção por rede: ${e.message}`;
+  }
+});
+refreshRede();
 
 (async () => {
   try {
@@ -361,7 +390,15 @@ refreshAuto();
     });
     const data = res.result;
     pageTitle = data.pageTitle;
-    render(data.items);
+    let items = data.items;
+    try {
+      const rede = await chrome.runtime.sendMessage({ type: "listar-rede", tabId });
+      if (rede && rede.items && rede.items.length) {
+        const vistos = new Set(items.map((i) => i.url));
+        items = items.concat(rede.items.filter((i) => !vistos.has(i.url)));
+      }
+    } catch (e) {}
+    render(items);
     if (autoEl.checked) {
       await chrome.scripting.executeScript({
         target: { tabId },

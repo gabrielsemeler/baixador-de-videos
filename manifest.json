@@ -16,11 +16,14 @@
     "scripting",
     "downloads"
   ],
-  "version": "1.4.7",
+  "version": "1.5.0",
   "background": {
     "service_worker": "background.js"
   },
   "optional_host_permissions": [
     "<all_urls>"
+  ],
+  "optional_permissions": [
+    "webRequest"
   ]
 }
