@@ -1,4 +1,4 @@
-# Baixador de Vídeos (nosso) — v1.5.0
+# Baixador de Vídeos (nosso) — v1.5.1
 
 Extensão de Chrome feita por nós, código aberto nesta pasta, para baixar
 vídeos que você tem direito de baixar (seus uploads, seu material,
@@ -69,6 +69,9 @@ conteúdo liberado para download).
 
 ## Changelog
 
+- 1.5.1 (22/12/2026): lista da detecção por rede guardada na sessão
+  do Chrome; antes ficava só na memória e sumia quando o Chrome
+  desligava o serviço de fundo (~30s parado).
 - 1.5.0 (22/12/2026): detecção por rede opcional (interruptor no
   popup, desligado por padrão): fareja endereços de mídia HLS/DASH/
   arquivo que a página pede, capturando stream escondido pelo player

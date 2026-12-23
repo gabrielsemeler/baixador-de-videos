@@ -16,7 +16,7 @@
     "scripting",
     "downloads"
   ],
-  "version": "1.5.0",
+  "version": "1.5.1",
   "background": {
     "service_worker": "background.js"
   },
@@ -24,6 +24,7 @@
     "<all_urls>"
   ],
   "optional_permissions": [
-    "webRequest"
+    "webRequest",
+    "storage"
   ]
 }

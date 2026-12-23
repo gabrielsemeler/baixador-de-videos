@@ -354,19 +354,19 @@ refreshAuto();
 const redeEl = document.getElementById("rede");
 async function refreshRede() {
   redeEl.checked = await chrome.permissions.contains({
-    permissions: ["webRequest"], origins: ["<all_urls>"],
+    permissions: ["webRequest", "storage"], origins: ["<all_urls>"],
   }).catch(() => false);
 }
 redeEl.addEventListener("change", async () => {
   try {
     if (redeEl.checked) {
       const granted = await chrome.permissions.request({
-        permissions: ["webRequest"], origins: ["<all_urls>"],
+        permissions: ["webRequest", "storage"], origins: ["<all_urls>"],
       });
       if (!granted) { redeEl.checked = false; return; }
       statusEl.textContent = "Detecção por rede ligada. Dê play no vídeo, espere começar e abra a extensão de novo.";
     } else {
-      await chrome.permissions.remove({ permissions: ["webRequest"] }).catch(() => {});
+      await chrome.permissions.remove({ permissions: ["webRequest", "storage"] }).catch(() => {});
       if (!autoEl.checked) {
         await chrome.permissions.remove({ origins: ["<all_urls>"] }).catch(() => {});
       }

@@ -13,6 +13,24 @@
 const redePorAba = new Map();
 const contagemPagina = new Map();
 
+// O Chrome desliga o serviço de fundo após ~30s parado; sem guardar a
+// lista, a captura sumia antes de o usuário abrir o popup. A lista
+// fica na sessão do Chrome: sobrevive ao desligamento do serviço e
+// apaga ao fechar o Chrome.
+let redePronta = Promise.resolve();
+if (chrome.storage && chrome.storage.session) {
+  redePronta = chrome.storage.session.get("redePorAba").then((data) => {
+    const salvo = data && data.redePorAba;
+    if (salvo) for (const [tabId, items] of Object.entries(salvo)) {
+      redePorAba.set(Number(tabId), items);
+    }
+  }).catch(() => {});
+}
+function guardarRede() {
+  if (!chrome.storage || !chrome.storage.session) return;
+  chrome.storage.session.set({ redePorAba: Object.fromEntries(redePorAba) }).catch(() => {});
+}
+
 function classificarRede(url) {
   let path;
   try { path = new URL(url).pathname.toLowerCase(); } catch (e) { return null; }
@@ -35,6 +53,7 @@ function aoPedirRede(details) {
   if (details.tabId < 0) return;
   if (details.type === "main_frame") {
     redePorAba.delete(details.tabId);
+    guardarRede();
     contagemPagina.delete(details.tabId);
     atualizarBolinha(details.tabId);
     return;
@@ -47,6 +66,7 @@ function aoPedirRede(details) {
   try { nome = decodeURIComponent(new URL(details.url).pathname.split("/").pop()) || nome; } catch (e) {}
   lista.push({ url: details.url, kind: classe.kind, mediaType: classe.mediaType, name: nome, viaRede: true });
   redePorAba.set(details.tabId, lista.slice(-50));
+  guardarRede();
   atualizarBolinha(details.tabId);
 }
 
@@ -63,6 +83,7 @@ async function sincronizarFarejador() {
     chrome.webRequest.onBeforeRequest.removeListener(aoPedirRede);
     farejando = false;
     redePorAba.clear();
+    guardarRede();
   }
 }
 if (chrome.permissions && chrome.permissions.onAdded) {
@@ -73,7 +94,9 @@ sincronizarFarejador();
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (!msg || msg.type !== "listar-rede") return;
-  sendResponse({ items: redePorAba.get(msg.tabId) || [], farejando });
+  redePronta.then(() => {
+    sendResponse({ items: redePorAba.get(msg.tabId) || [], farejando });
+  });
   return true;
 });
 
