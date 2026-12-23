@@ -234,24 +234,22 @@
     return { blob, ext, bytes, segments: parsed.segments.length, resolution, separateAudio };
   }
 
-  function saveBlob(blob, filename) {
+  function prepareBlob(blob, filename) {
     const objectUrl = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = objectUrl;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(objectUrl), 60000);
+    // Mantém a URL viva tempo suficiente para o popup baixar e o
+    // usuário escolher onde salvar.
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 10 * 60 * 1000);
+    return { ok: true, objectUrl, filename, bytes: blob.size };
   }
 
   async function downloadHls(playlistUrl, suggestedName) {
     const r = await fetchHlsBlob(playlistUrl);
     const base = (suggestedName || "video").replace(/\.(m3u8|mp4|webm|mov|ts)$/i, "");
     const filename = `${base}.${r.ext}`;
-    saveBlob(r.blob, filename);
     report({ stage: "pronto", done: r.segments, total: r.segments, bytes: r.bytes, filename });
-    return { ok: true, filename, bytes: r.bytes, segments: r.segments, resolution: r.resolution, separateAudio: r.separateAudio };
+    return Object.assign(prepareBlob(r.blob, filename), {
+      segments: r.segments, resolution: r.resolution, separateAudio: r.separateAudio,
+    });
   }
 
   // ---------- só o áudio ----------
@@ -310,9 +308,8 @@
     }
     const wav = encodeWav(decoded);
     const filename = `${(suggestedName || "audio").replace(/\.[a-z0-9]+$/i, "")}.wav`;
-    saveBlob(wav, filename);
     report({ stage: "pronto", done: 1, total: 1, bytes: wav.size, filename });
-    return { ok: true, filename, bytes: wav.size, duration: Math.round(decoded.duration) };
+    return Object.assign(prepareBlob(wav, filename), { duration: Math.round(decoded.duration) });
   }
 
   const EXT_BY_TYPE = {
@@ -328,9 +325,8 @@
     if (!blob.size) throw new Error("Arquivo vazio: provavelmente é stream protegido (MediaSource/DRM), que a extensão não quebra.");
     const ext = EXT_BY_TYPE[(blob.type || "").split(";")[0]] || "mp3";
     const filename = `${suggestedName || "midia"}.${ext}`;
-    saveBlob(blob, filename);
     report({ stage: "pronto", done: 1, total: 1, bytes: blob.size, filename });
-    return { ok: true, filename, bytes: blob.size, type: blob.type };
+    return Object.assign(prepareBlob(blob, filename), { type: blob.type });
   }
 
   globalThis.BaixadorVideos = { scan, downloadHls, downloadBlob, downloadAudioOnly, encodeWav, parsePlaylist, kindOf };

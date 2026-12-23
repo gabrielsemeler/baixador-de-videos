@@ -54,25 +54,56 @@ async function inject() {
   await chrome.scripting.executeScript({ target: { tabId }, files: ["content.js"] });
 }
 
+function esperarDownload(id) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      chrome.downloads.onChanged.removeListener(listener);
+      resolve("sem-confirmacao");
+    }, 10 * 60 * 1000);
+    function listener(delta) {
+      if (delta.id !== id || !delta.state) return;
+      if (delta.state.current === "complete") {
+        clearTimeout(timer);
+        chrome.downloads.onChanged.removeListener(listener);
+        resolve("complete");
+      } else if (delta.state.current === "interrupted") {
+        clearTimeout(timer);
+        chrome.downloads.onChanged.removeListener(listener);
+        reject(new Error("O Chrome interrompeu o download. Veja em Ctrl+J o motivo."));
+      }
+    }
+    chrome.downloads.onChanged.addListener(listener);
+  });
+}
+
+async function salvarDeVerdade(objectUrl, filename) {
+  const id = await chrome.downloads.download({ url: objectUrl, filename, saveAs: true });
+  if (id === undefined) throw new Error("O Chrome recusou o download (cancelado na janela de salvar?).");
+  await esperarDownload(id);
+}
+
 async function baixar(item, btn) {
   btn.disabled = true;
   btn.textContent = "Baixando…";
   try {
     if (item.kind === "file") {
       const ext = (item.name.match(/\.(mp4|webm|mov|m4v|mp3|wav|m4a|ogg|oga|flac|aac)$/i) || [".mp4"])[0].toLowerCase();
-      await chrome.downloads.download({
+      const id = await chrome.downloads.download({
         url: item.url,
         filename: safeName(pageTitle, "video") + ext,
         saveAs: true,
       });
-      btn.textContent = "Download iniciado ✓";
+      if (id === undefined) throw new Error("Download cancelado na janela de salvar.");
+      await esperarDownload(id);
+      btn.textContent = "Baixado ✓";
     } else if (item.kind === "blob") {
       await inject();
-      await chrome.scripting.executeScript({
+      const [res] = await chrome.scripting.executeScript({
         target: { tabId },
         func: (url, name) => globalThis.BaixadorVideos.downloadBlob(url, name),
         args: [item.url, safeName(pageTitle, "midia")],
       });
+      await salvarDeVerdade(res.result.objectUrl, res.result.filename);
       btn.textContent = "Baixado ✓";
       progressoEl.hidden = false;
       barraFill.style.width = "100%";
@@ -85,6 +116,7 @@ async function baixar(item, btn) {
         args: [item.url, safeName(pageTitle, "video")],
       });
       const r = res && res.result;
+      await salvarDeVerdade(r.objectUrl, r.filename);
       btn.textContent = "Baixado ✓";
       if (r && r.separateAudio) {
         progressoTexto.textContent += " Atenção: este stream tinha áudio separado, o arquivo pode sair sem som — me avise que eu ajusto.";
@@ -107,11 +139,12 @@ async function baixarSoAudio(item, btn) {
   btn.textContent = "Extraindo áudio…";
   try {
     await inject();
-    await chrome.scripting.executeScript({
+    const [res] = await chrome.scripting.executeScript({
       target: { tabId },
       func: (it, name) => globalThis.BaixadorVideos.downloadAudioOnly(it, name),
       args: [{ url: item.url, kind: item.kind }, safeName(pageTitle, "audio")],
     });
+    await salvarDeVerdade(res.result.objectUrl, res.result.filename);
     btn.textContent = "Áudio baixado ✓";
     progressoEl.hidden = false;
     barraFill.style.width = "100%";
