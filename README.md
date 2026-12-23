@@ -1,4 +1,4 @@
-# Baixador de Vídeos (nosso) — v1.4.0
+# Baixador de Vídeos (nosso) — v1.4.1
 
 Extensão de Chrome feita por nós, código aberto nesta pasta, para baixar
 vídeos que você tem direito de baixar (seus uploads, seu material,
@@ -69,6 +69,8 @@ conteúdo liberado para download).
 
 ## Changelog
 
+- 1.4.1 (22/12/2026): popup confirma o fim do download e onde o arquivo
+  foi parar (pasta Downloads), sem depender da mensagem de progresso.
 - 1.4.0 (22/12/2026): atualização via GitHub — popup consulta a versão
   publicada, `atualizar.bat` baixa o código novo (git pull) e o botão
   "Recarregar extensão" relê a pasta sem abrir chrome://extensions.

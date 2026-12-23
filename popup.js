@@ -74,6 +74,9 @@ async function baixar(item, btn) {
         args: [item.url, safeName(pageTitle, "midia")],
       });
       btn.textContent = "Baixado ✓";
+      progressoEl.hidden = false;
+      barraFill.style.width = "100%";
+      progressoTexto.textContent = "Pronto: veja o arquivo na pasta Downloads (Ctrl+J mostra o caminho).";
     } else if (item.kind === "hls") {
       await inject();
       const [res] = await chrome.scripting.executeScript({
@@ -110,6 +113,9 @@ async function baixarSoAudio(item, btn) {
       args: [{ url: item.url, kind: item.kind }, safeName(pageTitle, "audio")],
     });
     btn.textContent = "Áudio baixado ✓";
+    progressoEl.hidden = false;
+    barraFill.style.width = "100%";
+    progressoTexto.textContent = "Pronto: o WAV do áudio está na pasta Downloads (Ctrl+J mostra o caminho).";
   } catch (e) {
     btn.disabled = false;
     btn.textContent = "Tentar de novo";
