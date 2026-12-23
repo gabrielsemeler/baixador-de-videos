@@ -212,6 +212,12 @@ autoEl.addEventListener("change", async () => {
     if (autoEl.checked) {
       const granted = await chrome.permissions.request({ origins: ["<all_urls>"] });
       if (!granted) { autoEl.checked = false; return; }
+      if (tabId) {
+        await chrome.scripting.executeScript({
+          target: { tabId },
+          files: ["content.js", "detector.js"],
+        }).catch(() => {});
+      }
       await chrome.scripting.registerContentScripts([{
         id: DETECTOR_ID,
         js: ["content.js", "detector.js"],
@@ -244,6 +250,12 @@ refreshAuto();
     const data = res.result;
     pageTitle = data.pageTitle;
     render(data.items);
+    if (autoEl.checked) {
+      await chrome.scripting.executeScript({
+        target: { tabId },
+        files: ["detector.js"],
+      }).catch(() => {});
+    }
   } catch (e) {
     statusEl.innerHTML = "";
     const span = document.createElement("span");

@@ -18,8 +18,13 @@ chrome.runtime.onMessage.addListener((msg, sender) => {
   });
 });
 
-chrome.tabs.onUpdated.addListener((tabId, info) => {
-  if (info.status === "loading") {
-    chrome.action.setBadgeText({ tabId, text: "" });
-  }
-});
+// Sem a permissão "tabs" (de propósito, para não enxergar suas abas),
+// chrome.tabs pode não existir: protege para o serviço não quebrar.
+// A contagem se corrige sozinha quando o detector roda na página nova.
+if (chrome.tabs && chrome.tabs.onUpdated) {
+  chrome.tabs.onUpdated.addListener((tabId, info) => {
+    if (info.status === "loading") {
+      chrome.action.setBadgeText({ tabId, text: "" });
+    }
+  });
+}
